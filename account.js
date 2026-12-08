@@ -300,7 +300,7 @@
   // кліку на аватар у профілі. Позначки — у спільних даних акаунта (shared.played), тож ідуть за учнем на інші пристрої
   const GAMES = [['typing-race-kids', '🚗', 'Клавіатурні перегони'], ['balloon-race-kids', '🎈', 'Повітряні перегони'], ['water-race-kids', '🚣', 'Перегони на воді'],
     ['keyboard-residents-kids', '⌨️', 'Мешканці клавіатури'], ['mouse-race-kids', '🐭', 'Мишачі перегони'], ['double-click-kids', '👆', 'Двічі клац!'],
-    ['word-bricks-kids', '🧱', 'Цеглинки слів'], ['hot-keys', '🤖', 'Гарячі клавіші']];
+    ['word-bricks-kids', '🧱', 'Цеглинки слів'], ['memory-cards-kids', '🃏', 'Круть-верть'], ['hot-keys', '🤖', 'Гарячі клавіші']];
   const GAME_STICKERS = [[2, '🌱', 'Дві гри'], [4, '🌿', 'Чотири гри'], [6, '🌳', 'Шість ігор'], [GAMES.length, '🏆', 'Усі ігри']];
   const playedCount = played=>GAMES.filter(([id])=>played[id]).length;
   Account.games = GAMES;                // для огляду класу (/teacher/class/): [id, значок, назва]
