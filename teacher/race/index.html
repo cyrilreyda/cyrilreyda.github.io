@@ -38,7 +38,8 @@
   .lane{display:grid; grid-template-columns:minmax(120px, 18%) 1fr 70px; gap:10px; align-items:center; font-size:clamp(15px, 1.7vw, 22px); font-weight:700;}
   .lane .name{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .road{position:relative; height:clamp(20px, 2.6vw, 34px); background:#4B4B66; border-radius:10px; overflow:hidden;}
-  .road::after{content:''; position:absolute; right:0; top:0; bottom:0; width:8px; background:repeating-linear-gradient(0deg, #fff 0 6px, #1B1B3A 6px 12px);}
+  /* Фінішна лінія: шахова смужка з двох стовпців клітинок, відступ від заокругленого краю, щоб її не обрізало */
+  .road::after{content:''; position:absolute; right:12px; top:0; bottom:0; width:12px; background:repeating-conic-gradient(#1B1B3A 0 25%, #fff 0 50%) 0 0 / 12px 12px;}
   .road i{position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #16A3A0, #6EE7E2); border-radius:10px; transition:width .35s linear;}
   .lane.done .road i{background:linear-gradient(90deg, #F5B700, #FFE27A);}
   .lane .place{text-align:right; color:var(--soft);}
