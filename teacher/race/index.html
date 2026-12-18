@@ -42,11 +42,13 @@
   .road::after{content:''; position:absolute; right:12px; top:0; bottom:0; width:12px; background:repeating-conic-gradient(#1B1B3A 0 25%, #fff 0 50%) 0 0 / 12px 12px;}
   .road i{position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #16A3A0, #6EE7E2); border-radius:10px; transition:width .35s linear;}
   .lane.done .road i{background:linear-gradient(90deg, #F5B700, #FFE27A);}
+  .road .car{position:absolute; top:0; height:100%; width:auto; aspect-ratio:64 / 30; z-index:1;}
+  td .medal{font-family:'Segoe UI Emoji','Apple Color Emoji',sans-serif; margin-right:4px;}
   .lane .place{text-align:right; color:var(--soft);}
   table{width:100%; border-collapse:collapse; font-size:clamp(17px, 2vw, 26px);}
   td, th{padding:8px 10px; text-align:left; border-bottom:1.5px solid var(--line);}
   th{color:var(--soft); font-size:.7em; font-weight:700;}
-  td.n{width:3em; font-family:'Baloo 2',system-ui,sans-serif; font-weight:800;}
+  td.n{width:3em; white-space:nowrap; font-family:'Baloo 2',system-ui,sans-serif; font-weight:800;}
   tr.top td.n{color:var(--gold);}
   .muted{color:var(--soft);}
   /* П'єдестал трійки, коли заїзд завершено */
@@ -71,6 +73,13 @@
 </style>
 </head>
 <body>
+<!-- Машинка для доріжок: одна на всіх, колір кузова — з кольору учня (currentColor) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="car" viewBox="0 0 64 30">
+  <path d="M4 22 V16 Q4 13 8 13 L18 12 L25 5 Q27 3 30 3 H42 Q45 3 47 6 L52 12 L59 13 Q62 14 62 18 V22 Q62 24 60 24 H6 Q4 24 4 22 Z" fill="currentColor" stroke="#1B1B3A" stroke-width="1.5"/>
+  <path d="M21 12 L27 6 H35 V12 Z M38 6 H43 Q45 6 46 8 L49 12 H38 Z" fill="#CFEFFF"/>
+  <circle cx="16" cy="24" r="5" fill="#1B1B3A"/><circle cx="16" cy="24" r="2" fill="#B0AEC4"/>
+  <circle cx="50" cy="24" r="5" fill="#1B1B3A"/><circle cx="50" cy="24" r="2" fill="#B0AEC4"/>
+</symbol></svg>
 <main>
   <h1><span class="ico"></span> Перегони класом</h1>
   <p class="sub">Клавіатурні перегони: учні натискають «Клас» у грі, а ви запускаєте заїзд для всіх.</p>
@@ -199,6 +208,8 @@
   // Справжнє ім'я — лише коли учень їде під ніком (інакше воно й так у підписі)
   const realOf = p=>{ const n = realNames[p.id]; return n && n !== p.label ? n : ''; };
   const who = p=>esc(p.label) + (realOf(p) ? `<span class="real">(${esc(realOf(p))})</span>` : '');
+  const carColor = p=>/^#[0-9a-f]{3,8}$/i.test(p.color || '') ? p.color : '#FF7A59';   // колір пише гра учня, тож беремо лише #rrggbb
+  const carAt = (p, pct)=>`<svg class="car" style="left:${pct}%; transform:translateX(-${pct}%); color:${carColor(p)}" aria-hidden="true"><use href="#car"/></svg>`;
   const fmt = ms=>{ const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   function render(){
@@ -224,15 +235,15 @@
     const left = race.start - Duel.serverNow();
     const done = ranked.length && ranked.every(p=>p.fin || p.gone);   // gone — учня вже немає в заїзді, а фінішу не було
     $('state').textContent = left > 0 ? `Старт через ${Math.ceil(left / 1000)}…` : done ? (ranked.every(p=>p.fin) ? 'Усі на фініші!' : 'Заїзд завершено') : `Їдемо · ${fmt(-left)} · на фініші ${ranked.filter(p=>p.fin).length} з ${ranked.length}`;
+    const medals = ['🥇', '🥈', '🥉'];
     const finished = ranked.filter(p=>p.fin), quit = done ? ranked.filter(p=>!p.fin) : [];
     const table = finished.length ? `<table><tr><th>Місце</th><th>Гравець</th><th>Час</th><th>Знаків/хв</th></tr>${finished.map((p, i)=>{
         const ms = p.fin - race.start;
-        return `<tr class="${i < 3 ? 'top' : ''}"><td class="n">${i + 1}</td><td>${who(p)}</td><td>${fmt(ms)}</td><td>${Math.round((p.pos || 0) / Math.max(1, ms) * 60000)}</td></tr>`;
+        return `<tr class="${i < 3 ? 'top' : ''}"><td class="n">${i < 3 ? `<span class="medal">${medals[i]}</span>` : ''}${i + 1}</td><td>${who(p)}</td><td>${fmt(ms)}</td><td>${Math.round((p.pos || 0) / Math.max(1, ms) * 60000)}</td></tr>`;
       }).join('')}${quit.map(p=>`<tr class="muted"><td class="n">—</td><td>${who(p)}</td><td colspan="2">без фінішу</td></tr>`).join('')}</table>` : '';
     const track = done ? '' : `<div class="track">${ranked.map((p, i)=>`<div class="lane${p.fin ? ' done' : ''}"><span class="name">${esc(p.label)}</span>
-        <span class="road"><i style="width:${Math.min(100, (p.pos || 0) / total * 100)}%"></i></span><span class="place">${p.fin ? '🏁 ' + (i + 1) : p.gone ? '—' : i + 1}</span></div>`).join('')}</div>`;
+        <span class="road">${(pct=>`<i style="width:${pct}%"></i>${carAt(p, pct)}`)(Math.min(100, (p.pos || 0) / total * 100))}</span><span class="place">${p.fin ? '🏁 ' + (i + 1) : p.gone ? '—' : i + 1}</span></div>`).join('')}</div>`;
     // П'єдестал — коли заїзд завершено; сторінка перемальовується щопів секунди, тож HTML міняємо лише коли він інший (інакше анімація почнеться знову)
-    const medals = ['🥇', '🥈', '🥉'];
     const podium = done && finished.length ? `<div class="podium">${finished.slice(0, 3).map((p, i)=>`<div class="step p${i + 1}"><div class="medal">${medals[i]}</div>
         <div class="who">${esc(p.label)}${realOf(p) ? `<small>(${esc(realOf(p))})</small>` : ''}</div><div class="block">${i + 1}<small>${fmt(p.fin - race.start)}</small></div></div>`).join('')}</div>` : '';
     const html = podium + track + (table ? `<div style="margin-top:${track ? 18 : 0}px">${table}</div>` : '');
