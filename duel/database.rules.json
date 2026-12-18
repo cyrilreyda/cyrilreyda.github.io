@@ -67,6 +67,7 @@
             "pos": { ".validate": "newData.isNumber()" },
             "len": { ".validate": "newData.isNumber()" },
             "fin": { ".validate": "newData.isNumber()" },
+            "err": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000" },
             "$other": { ".validate": false }
           }
         },

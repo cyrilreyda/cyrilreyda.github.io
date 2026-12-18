@@ -42,13 +42,18 @@
   .note{color:var(--soft); font-size:14px; margin-top:10px;}
   h2{font-family:'Baloo 2',system-ui,sans-serif; font-weight:700; font-size:22px; margin:0;}
   .races details{border-bottom:1.5px solid var(--line);}
-  .races summary{display:grid; grid-template-columns:9.5em 5em 7.5em 3.5em 5.5em 1fr; gap:8px; padding:8px 4px; cursor:pointer; list-style:none; font-size:15px;}
+  /* Ширини в px, не в em: у заголовку шрифт менший, і стовпці в em з'їжджали відносно рядків */
+  .races summary{display:grid; grid-template-columns:140px 80px 110px 60px 100px 1fr; gap:10px; padding:8px 4px; cursor:pointer; list-style:none; font-size:15px; align-items:baseline;}
   .races summary::-webkit-details-marker{display:none;}
   .races summary:hover{background:var(--bg);}
   .races .head summary{cursor:default; color:var(--soft); font-size:13px; font-weight:700;}
   .races .head summary:hover{background:none;}
-  .races details table{min-width:0; margin:0 0 10px; font-size:14px;}
-  .races details td, .races details th{text-align:left;}
+  .races details table{min-width:0; width:auto; margin:0 0 12px 4px; font-size:14px;}
+  .races details td, .races details th{text-align:left; padding-right:28px;}
+  .races details td.r, .races details th.r{text-align:right;}
+  .races small, td small{color:var(--soft);}
+  th.grp{border-left:1.5px solid var(--line);}
+  td.grp{border-left:1.5px solid var(--line);}
   .races .scroll > div{min-width:680px;}
   [hidden]{display:none !important;}
 </style>
@@ -79,7 +84,7 @@
     <div class="bar"><h2>Перегони класом</h2><select id="raceCls"></select></div>
     <div class="err" id="racesErr"></div>
     <div class="scroll"><div id="raceList"></div></div>
-    <p class="note">Заїзди, які вчитель запускав на сторінці «Перегони класом». Клацніть рядок, щоб побачити місця, час і швидкість кожного.</p>
+    <p class="note">Заїзди, які вчитель запускав на сторінці «Перегони класом». Клацніть рядок, щоб побачити місця, час, швидкість і помилки кожного. Сірим поруч з іменем — нік, під яким учень їхав.</p>
   </section>
 </main>
 <script>
@@ -123,18 +128,21 @@
   $('raceCls').addEventListener('change', renderRaces);
   const when = t=>new Date(t).toLocaleString('uk', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
   const clock = ms=>{ const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  // Учасник заїзду з аркуша: [нік чи ім'я, мс, зн/хв, надруковано, довжина, помилки (-1 — невідомо), id, справжнє ім'я]; старі записи — лише перші п'ять
+  const who = p=>p[7] && p[7] !== p[0] ? `${esc(p[7])} <small>${esc(p[0])}</small>` : esc(p[0]);
+  const errs = p=>p.length > 5 && p[5] >= 0 ? p[5] : '';
   function renderRaces(){
     const cls = $('raceCls').value, list = races.filter(x=>!cls || x.cls === cls);
     const row = cells=>`<summary>${cells.map(c=>`<span>${c}</span>`).join('')}</summary>`;
     $('raceList').innerHTML = !list.length ? '<p class="note">Заїздів ще немає.</p>' :
-      `<details class="head">${row(['Дата', 'Клас', 'Траса', 'Мова', 'Учасників', 'Переможець'])}</details>` +
+      `<details class="head">${row(['Дата', 'Клас', 'Траса', 'Мова', 'Фінішували', 'Переможець'])}</details>` +
       list.map(x=>{
         const fin = x.res.filter(p=>p[1] > 0).sort((a, b)=>a[1] - b[1]), rest = x.res.filter(p=>!(p[1] > 0));
-        const table = `<table><tr><th>Місце</th><th>Гравець</th><th>Час</th><th>Знаків/хв</th></tr>` +
-          fin.map((p, i)=>`<tr><td>${i + 1}</td><td>${esc(p[0])}</td><td>${clock(p[1])}</td><td>${p[2]}</td></tr>`).join('') +
-          rest.map(p=>`<tr class="old"><td>—</td><td>${esc(p[0])}</td><td colspan="2">без фінішу${p[4] ? `, надруковано ${Math.round(p[3] / p[4] * 100)}%` : ''}</td></tr>`).join('') + '</table>';
+        const table = `<table><tr><th>Місце</th><th>Учень</th><th class="r">Час</th><th class="r">Знаків/хв</th><th class="r">Помилки</th></tr>` +
+          fin.map((p, i)=>`<tr><td>${i + 1}</td><td>${who(p)}</td><td class="r">${clock(p[1])}</td><td class="r">${p[2]}</td><td class="r">${errs(p)}</td></tr>`).join('') +
+          rest.map(p=>`<tr class="old"><td>—</td><td>${who(p)}</td><td colspan="3">без фінішу${p[4] ? `, надруковано ${Math.round(p[3] / p[4] * 100)}%` : ''}</td></tr>`).join('') + '</table>';
         return `<details>${row([when(x.at), esc(x.cls), esc(TRACK_NAMES[x.track] || x.track), esc(LANGS[x.lang] || x.lang), `${fin.length} з ${x.res.length}`,
-          fin.length ? `🏆 ${esc(fin[0][0])}` : '—'])}${table}</details>`;
+          fin.length ? `🏆 ${who(fin[0])}` : '—'])}${table}</details>`;
       }).join('');
   }
   $('showBtn').addEventListener('click', async ()=>{
@@ -146,6 +154,13 @@
   });
 
   const day = t=>t ? new Date(t).toLocaleDateString('uk', { day:'numeric', month:'short' }) : '';
+  // Підсумок «Перегонів класом» з аркуша «Заїзди» (сервер Code.gs від 2026-12-18b; на старішому стовпці порожні)
+  const klass = k=>{
+    if(!k || !k.n) return '<td class="grp z">·</td><td class="z">·</td><td class="z">·</td><td class="z">·</td><td class="z">·</td>';
+    const avg = (a, n)=>n ? Math.round(a / n) : '';
+    return `<td class="grp" title="Фінішував у ${k.fin} з ${k.n} · востаннє ${day(k.last)}">${k.n}</td><td>${k.wins || ''}</td><td>${k.top3 || ''}</td>` +
+      `<td>${avg(k.cpm, k.fin)}</td><td>${k.errN ? (Math.round(k.err / k.errN * 10) / 10).toString().replace('.', ',') : ''}</td>`;
+  };
   function render(list){
     const games = Account.games, week = Date.now() - 7 * 86400000;
     const active = list.filter(u=>u.last > week).length, joined = list.filter(u=>u.joined).length;
@@ -158,7 +173,9 @@
     };
     $('stat').innerHTML = `<span><b>${list.length}</b>учнів</span><span><b>${joined}</b>увійшли в акаунт</span><span><b>${active}</b>грали цього тижня</span>` +
       (paces.length ? `<span><b>${Math.round(avg)}</b>зн/хв у середньому в класі</span>` : '');
-    $('table').innerHTML = `<tr><th class="n">Учень</th><th>Востаннє</th><th>Зн/хв</th><th title="Відхилення від середньої швидкості класу">± сер.</th>${games.map(([, ico, name])=>`<th title="${esc(name)}"><span class="gi">${ico}</span></th>`).join('')}<th>Ігор</th></tr>` +
+    $('table').innerHTML = `<tr><th class="n">Учень</th><th>Востаннє</th><th>Зн/хв</th><th title="Відхилення від середньої швидкості класу">± сер.</th>${games.map(([, ico, name])=>`<th title="${esc(name)}"><span class="gi">${ico}</span></th>`).join('')}<th>Ігор</th>
+      <th class="grp" title="Перегони класом: скільки заїздів проїхав учень"><span class="gi">🏁</span>Заїздів</th><th title="Перше місце">🥇</th><th title="Місця з 1-го по 3-тє">Трійка</th>
+      <th title="Середня швидкість у перегонах класом (лише фініші)">Зн/хв</th><th title="Середня кількість помилок за заїзд (лише фініші)">Помилок</th></tr>` +
       list.map(u=>{
         const cls = !u.joined ? 'never' : u.last < week ? 'old' : '';
         const cells = games.map(([id])=>{
@@ -167,7 +184,7 @@
         }).join('');
         const n = games.filter(([id])=>u.games[id]?.r || u.played.includes(id)).length;
         return `<tr class="${cls}"><td class="n">${esc(u.name)}${u.nick ? ` <small>${esc(u.nick)}</small>` : ''}</td>
-          <td>${u.joined ? day(u.last) || '—' : 'ще ні'}</td><td>${u.pace || ''}</td>${diff(u.pace)}${cells}<td>${n}</td></tr>`;
+          <td>${u.joined ? day(u.last) || '—' : 'ще ні'}</td><td>${u.pace || ''}</td>${diff(u.pace)}${cells}<td>${n}</td>${klass(u.klass)}</tr>`;
       }).join('');
     $('view').hidden = false;
   }

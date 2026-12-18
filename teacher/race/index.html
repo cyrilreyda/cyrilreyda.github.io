@@ -48,6 +48,22 @@
   td.n{width:3em; font-family:'Baloo 2',system-ui,sans-serif; font-weight:800;}
   tr.top td.n{color:var(--gold);}
   .muted{color:var(--soft);}
+  /* П'єдестал трійки, коли заїзд завершено */
+  .podium{display:flex; justify-content:center; align-items:flex-end; gap:clamp(8px, 2vw, 24px); margin:6px 0 22px;}
+  .podium .step{display:flex; flex-direction:column; align-items:center; width:clamp(110px, 22vw, 230px); animation:rise .8s cubic-bezier(.2,1.4,.4,1) both;}
+  .podium .who{font-family:'Baloo 2',system-ui,sans-serif; font-weight:800; font-size:clamp(18px, 2.6vw, 34px); text-align:center; line-height:1.1; margin-bottom:6px; overflow-wrap:anywhere;}
+  .podium .medal{font-size:clamp(40px, 6vw, 76px); line-height:1; margin-bottom:8px; font-family:'Segoe UI Emoji','Apple Color Emoji',sans-serif; animation:bob 2.4s ease-in-out infinite;}
+  .podium .block{width:100%; border-radius:16px 16px 0 0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding-top:10px; color:#fff;
+    font-family:'Baloo 2',system-ui,sans-serif; font-weight:800; font-size:clamp(30px, 5vw, 64px); line-height:1;}
+  .podium .block small{font-family:'Nunito Sans',system-ui,sans-serif; font-weight:700; font-size:clamp(13px, 1.5vw, 20px); opacity:.9; margin-top:6px;}
+  .podium .p1 .block{height:clamp(130px, 20vw, 230px); background:linear-gradient(#F5B700, #E09A00);}
+  .podium .p2 .block{height:clamp(95px, 14vw, 165px); background:linear-gradient(#A9B4C2, #8592A3);}
+  .podium .p3 .block{height:clamp(70px, 10vw, 120px); background:linear-gradient(#D98B4E, #B86B32);}
+  .podium .p1{order:2; animation-delay:.9s;} .podium .p2{order:1; animation-delay:.45s;} .podium .p3{order:3; animation-delay:0s;}
+  @keyframes rise{from{opacity:0; transform:translateY(60px);} to{opacity:1; transform:none;}}
+  @keyframes bob{50%{transform:translateY(-6px) rotate(-4deg);}}
+  @media (prefers-reduced-motion: reduce){ .podium .step, .podium .medal{animation:none;} }
+  #saveNote.warn{color:var(--coral); font-weight:700;}
   [hidden]{display:none !important;}
 </style>
 </head>
@@ -143,28 +159,37 @@
     if(!race.start || !list.some(p=>p.fin)) return;
     const data = { start:race.start, track:race.track, lang:race.lang, res:list.map(p=>{
       const ms = p.fin ? p.fin - race.start : 0;
-      return [String(p.label || ''), ms, ms ? Math.round((p.pos || 0) / ms * 60000) : 0, p.pos || 0, p.len || 0];
+      return [String(p.label || ''), ms, ms ? Math.round((p.pos || 0) / ms * 60000) : 0, p.pos || 0, p.len || 0,
+        Number.isFinite(p.err) ? p.err : -1, p.id];   // помилки: -1 — гра учня ще стара й не надіслала їх
     }) };
     if(JSON.stringify(data) === lastSaved) return;
     pendingSave = data;
+    note('Результати ще не збережено в огляді класу…', true);
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(flushSave, 3000);
+    // Заїзд закінчився — зберігаємо одразу, інакше чекаємо, поки фініші вщухнуть
+    saveTimer = setTimeout(flushSave, list.every(p=>p.fin || p.gone) ? 0 : 3000);
   }
+  let inFlight = null;
   async function flushSave(){
     if(saving || !pendingSave) return;
-    const data = pendingSave;
+    const data = inFlight = pendingSave;
     pendingSave = null;
     saving = true;
     let r;
     try{ r = await Account.api({ a:'raceLog', pin:classPin, race:data }); }catch(e){ r = { error:'net' }; }
-    saving = false;
-    if(r.ok){ lastSaved = JSON.stringify(data); saveTries = 0; $('saveNote').textContent = 'Результати збережено в огляді класу.'; }
+    saving = false; inFlight = null;
+    if(r.ok){ lastSaved = JSON.stringify(data); saveTries = 0; if(!pendingSave) note('Результати збережено в огляді класу.'); }
     else{
-      $('saveNote').textContent = 'Не вдалося зберегти результати в огляді класу' + (r.error === 'bad-request' ? '.' : ', пробую ще раз…');
+      note('Не вдалося зберегти результати в огляді класу' + (r.error === 'bad-request' ? '.' : ', пробую ще раз…'), true);
       if(!pendingSave && r.error !== 'bad-request' && ++saveTries <= 5){ pendingSave = data; saveTimer = setTimeout(flushSave, 15000); return; }
     }
     if(pendingSave) flushSave();
   }
+  const note = (text, warn)=>{ $('saveNote').textContent = text; $('saveNote').classList.toggle('warn', !!warn); };
+  // Сторінку закривають, а результат ще не записано: браузер перепитає, а якщо все ж закрити — дошлемо його фоновим запитом
+  const unsaved = ()=>pendingSave || inFlight;
+  addEventListener('beforeunload', e=>{ if(unsaved()){ e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('pagehide', ()=>{ const d = unsaved(); if(d) Account.beacon({ a:'raceLog', pin:classPin, race:d }); });
   const fmt = ms=>{ const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   function render(){
@@ -174,13 +199,13 @@
     const body = $('body');
     if(!race || race.state === 'stop'){
       $('state').textContent = 'Натисніть «Відкрити заїзд»';
-      body.innerHTML = `<p class="muted">Потім учні натискають «${ICON} Клас» у Клавіатурних перегонах і з'являються тут.</p>`;
+      shownBody = ''; body.innerHTML = `<p class="muted">Потім учні натискають «${ICON} Клас» у Клавіатурних перегонах і з'являються тут.</p>`;
       return;
     }
     if(race.state === 'lobby'){
       $('state').textContent = 'Чекаємо учнів';
-      if(!pendingSave && !saving) $('saveNote').textContent = '';
-      body.innerHTML = `<div class="count">${list.length}</div><p class="muted">${list.length ? 'готові до старту' : `Учні натискають «${ICON} Клас» у грі`}</p>
+      if(!pendingSave && !saving) note('');
+      shownBody = ''; body.innerHTML = `<div class="count">${list.length}</div><p class="muted">${list.length ? 'готові до старту' : `Учні натискають «${ICON} Клас» у грі`}</p>
         <div class="names">${list.sort((a, b)=>String(a.label).localeCompare(String(b.label), 'uk')).map(p=>`<span>${esc(p.label)}</span>`).join('')}</div>`;
       return;
     }
@@ -197,8 +222,14 @@
       }).join('')}${quit.map(p=>`<tr class="muted"><td class="n">—</td><td>${esc(p.label)}</td><td colspan="2">без фінішу</td></tr>`).join('')}</table>` : '';
     const track = done ? '' : `<div class="track">${ranked.map((p, i)=>`<div class="lane${p.fin ? ' done' : ''}"><span class="name">${esc(p.label)}</span>
         <span class="road"><i style="width:${Math.min(100, (p.pos || 0) / total * 100)}%"></i></span><span class="place">${p.fin ? '🏁 ' + (i + 1) : p.gone ? '—' : i + 1}</span></div>`).join('')}</div>`;
-    body.innerHTML = track + (table ? `<div style="margin-top:${track ? 18 : 0}px">${table}</div>` : '');
+    // П'єдестал — коли заїзд завершено; сторінка перемальовується щопів секунди, тож HTML міняємо лише коли він інший (інакше анімація почнеться знову)
+    const medals = ['🥇', '🥈', '🥉'];
+    const podium = done && finished.length ? `<div class="podium">${finished.slice(0, 3).map((p, i)=>`<div class="step p${i + 1}"><div class="medal">${medals[i]}</div>
+        <div class="who">${esc(p.label)}</div><div class="block">${i + 1}<small>${fmt(p.fin - race.start)}</small></div></div>`).join('')}</div>` : '';
+    const html = podium + track + (table ? `<div style="margin-top:${track ? 18 : 0}px">${table}</div>` : '');
+    if(html !== shownBody){ body.innerHTML = html; shownBody = html; }
   }
+  let shownBody = '';
 })();
 </script>
 </body>

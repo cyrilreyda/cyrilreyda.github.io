@@ -44,7 +44,7 @@
     // Заїзд відкрито — стаємо в нього (і після свого попереднього заїзду, і якщо прийшли, поки йшов інший)
     if(race && race.state === 'lobby' && !cur && myRef){
       myRef.onDisconnect().remove();   // після фінішу минулого заїзду це скасовано (finish)
-      myRef.update({ round:race.round, pos:0 }).then(()=>myRef?.child('fin').remove());
+      myRef.update({ round:race.round, pos:0 }).then(()=>{ myRef?.child('fin').remove(); myRef?.child('err').remove(); });
     }
     if(canBegin()) begin();
     render();
@@ -159,10 +159,12 @@
       clearTimeout(sendTimer);
       if(Date.now() - lastSent >= SEND_MS) send(); else sendTimer = setTimeout(send, SEND_MS - (Date.now() - lastSent));
     },
-    finish(){
+    finish(o){
       if(!cur || !myRef) return;
       clearTimeout(sendTimer);
       myRef.update({ pos:pendingPos, fin:firebase.database.ServerValue.TIMESTAMP });
+      // Помилки — окремим записом: поки правила бази їх не знають, відмова не має зачепити фініш
+      if(o && Number.isFinite(o.errors)) myRef.child('err').set(Math.max(0, Math.round(o.errors))).catch(()=>{});
       myRef.onDisconnect().cancel();   // закрив гру після фінішу — результат лишається на проєкторі й у суперників
       finRound = cur.round;
     },

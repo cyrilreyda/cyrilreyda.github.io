@@ -305,6 +305,8 @@
   const playedCount = played=>GAMES.filter(([id])=>played[id]).length;
   Account.games = GAMES;                // для огляду класу (/teacher/class/): [id, значок, назва]
   Account.api = req=>call(req);         // огляд класу питає сервер сам: { a:'teacherClasses' | 'teacherOverview', tpin, … }
+  // Запит, що дійде й після закриття сторінки (відповіді немає): сторінка перегонів дописує незбережений заїзд
+  Account.beacon = req=>{ try{ return navigator.sendBeacon(API, new Blob([JSON.stringify(req)], { type:'text/plain;charset=utf-8' })); }catch(e){ return false; } };
   Account.played = (game = location.pathname.split('/')[1])=>{
     if(!session) return;
     const played = Account.shared('played');

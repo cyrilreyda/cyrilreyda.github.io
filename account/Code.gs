@@ -18,7 +18,7 @@ const PIN_FAILS_PER_10_MIN = 100;  // стільки хибних PIN за 10 х
 const ANIMALS = 9, FOODS = 9;
 
 // Версія коду: відкрийте адресу вебзастосунку в браузері — вона показується там. Змінювати разом з кодом
-const VERSION = '2026-12-18';
+const VERSION = '2026-12-18b';
 
 const S = { CLASS:0, LAST:1, FIRST:2, NICK:3, PICS:4, FAILS:5, ID:6, GEN:7 };
 const P = { ID:0, GAME:1, VER:2, DATA:3, TIME:4 };
@@ -389,6 +389,24 @@ function teacherOverview(req){
     g.t = Math.max(g.t, t);
     u.last = Math.max(u.last, t);
   });
+  // Перегони класом: скільки заїздів, перемог, місць у трійці, середні швидкість і помилки (лише фініші)
+  readRaces().forEach(race=>{
+    if(race.cls !== name) return;
+    const fin = race.res.filter(p=>p[RES.MS] > 0).sort((a, b)=>a[RES.MS] - b[RES.MS]);
+    race.res.forEach(p=>{
+      const u = p[RES.ID] && byId[p[RES.ID]];
+      if(!u) return;
+      const k = u.klass || (u.klass = { n:0, fin:0, wins:0, top3:0, cpm:0, err:0, errN:0, last:0 });
+      k.n++;
+      k.last = Math.max(k.last, race.at);
+      const place = fin.indexOf(p) + 1;
+      if(!place) return;
+      k.fin++; k.cpm += p[RES.CPM];
+      if(place === 1) k.wins++;
+      if(place <= 3) k.top3++;
+      if(p[RES.ERR] >= 0){ k.err += p[RES.ERR]; k.errN++; }
+    });
+  });
   list.forEach(u=>delete u.id);
   list.sort((a, b)=>a.name.localeCompare(b.name, 'uk'));
   return { ok:true, students:list };
@@ -396,21 +414,28 @@ function teacherOverview(req){
 
 /* ---------- Перегони класом: історія заїздів ---------- */
 // Сторінка /teacher/race/ після кожного фінішу надсилає підсумок заїзду з PIN класу; той самий заїзд (клас + час старту)
-// перезаписується, тож у рядку завжди останній стан. res — [[ім'я, мс до фінішу або 0, зн/хв, надруковано, довжина тексту]]
+// перезаписується, тож у рядку завжди останній стан. Від сторінки: res — [[нік чи ім'я, мс до фінішу або 0, зн/хв, надруковано,
+// довжина тексту, помилки або -1, id учня]]. Сервер дописує восьмим справжнє ім'я з аркуша «Учні» (Ім'я П.). Старі записи — лише перші п'ять
 const cleanText = (v, n)=>String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, '').slice(0, n);
 const plainCell = s=>/^[=+\-@]/.test(s) ? "'" + s : s;   // текст від браузера не має стати формулою таблиці
+const RES = { LABEL:0, MS:1, CPM:2, POS:3, LEN:4, ERR:5, ID:6, NAME:7 };
 function raceLog(req){
   const r = req.race || {};
   const start = Math.round(+r.start);
   if(!(start > 0) || !Array.isArray(r.res) || !r.res.length || r.res.length > MAX_RACE_PLAYERS) return { error:'bad-request' };
-  const res = r.res.map(p=>Array.isArray(p) ? [cleanText(p[0], 40), Math.max(0, Math.round(+p[1] || 0)), Math.max(0, Math.round(+p[2] || 0)),
-    Math.max(0, Math.round(+p[3] || 0)), Math.max(0, Math.round(+p[4] || 0))] : null);
+  const num = v=>Math.max(0, Math.round(+v || 0));
+  const res = r.res.map(p=>Array.isArray(p) ? [cleanText(p[0], 40), num(p[1]), num(p[2]), num(p[3]), num(p[4]),
+    Number.isFinite(+p[5]) && p[5] !== null && +p[5] >= 0 ? Math.round(+p[5]) : -1, cleanText(p[6], 40)] : null);
   if(res.some(p=>!p)) return { error:'bad-request' };
   const c = findClass(req.pin);
   if(c.error) return c;
+  const lab = labels(c.students), names = {};
+  c.students.forEach(s=>{ names[String(s.r[S.ID])] = userOf(s, lab.get(s)).name; });
+  res.forEach(p=>{ p[RES.NAME] = (p[RES.ID] && names[p[RES.ID]]) || ''; });
   const id = classKey(c.name) + '-' + start;
-  const fin = res.filter(p=>p[1] > 0).sort((a, b)=>a[1] - b[1]);
-  const row = [id, new Date(start), c.name, plainCell(cleanText(r.track, 20)), plainCell(cleanText(r.lang, 5)), res.length, fin.length, fin.length ? plainCell(fin[0][0]) : '',
+  const fin = res.filter(p=>p[RES.MS] > 0).sort((a, b)=>a[RES.MS] - b[RES.MS]);
+  const who = p=>p[RES.NAME] && p[RES.NAME] !== p[RES.LABEL] ? `${p[RES.NAME]} (${p[RES.LABEL]})` : p[RES.LABEL];
+  const row = [id, new Date(start), c.name, plainCell(cleanText(r.track, 20)), plainCell(cleanText(r.lang, 5)), res.length, fin.length, fin.length ? plainCell(who(fin[0])) : '',
     JSON.stringify(res).slice(0, MAX_DOC)];
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -424,15 +449,20 @@ function raceLog(req){
   }finally{ lock.releaseLock(); }
 }
 
+// Заїзди з аркуша: { at, cls, track, lang, res }
+function readRaces(){
+  return rows(racesSheet()).filter(r=>r[0]).map(r=>{
+    let res = [];
+    try{ res = JSON.parse(r[8]); }catch(e){}
+    return { at:r[1] instanceof Date ? r[1].getTime() : 0, cls:String(r[2]), track:String(r[3]), lang:String(r[4]), res:Array.isArray(res) ? res : [] };
+  });
+}
+
 // Усі заїзди всіх класів для огляду вчителя, найновіші першими (не більше 500)
 function teacherRaces(req){
   const err = teacherCheck(req.tpin);
   if(err) return err;
-  const races = rows(racesSheet()).filter(r=>r[0]).map(r=>{
-    let res = [];
-    try{ res = JSON.parse(r[8]); }catch(e){}
-    return { at:r[1] instanceof Date ? r[1].getTime() : 0, cls:String(r[2]), track:String(r[3]), lang:String(r[4]), res };
-  });
+  const races = readRaces();
   races.sort((a, b)=>b.at - a.at);
   return { ok:true, races:races.slice(0, 500) };
 }

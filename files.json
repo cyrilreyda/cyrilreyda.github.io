@@ -1,12 +1,12 @@
 {
-  "README.md": "5d2d1e0ccbed6527",
-  "account.js": "461fa86ae82ccde3",
-  "account/Code.gs": "4c2bf80e83e0420a",
+  "README.md": "078b716d877981bf",
+  "account.js": "0f6a96ab081d9c2f",
+  "account/Code.gs": "a7758adae046a483",
   "account/__pycache__/mock_server.cpython-314.pyc": "3cc2a2c88a4b73fb",
-  "account/mock_server.py": "13434f0c7eac82e7",
-  "classrace.js": "271f672ae52004dd",
+  "account/mock_server.py": "950e40cfe5bdbc94",
+  "classrace.js": "1f6cd7cf9661ecf8",
   "duel.js": "ac82b3491cfc4d83",
-  "duel/database.rules.json": "3356983429c8de6f",
+  "duel/database.rules.json": "b9fab0541cd2d89e",
   "fonts/OFL-Baloo2.txt": "72adb492d4f0ede2",
   "fonts/OFL-NunitoSans.txt": "2ae17359801c71b7",
   "fonts/baloo2-latin.woff2": "352ede09df9a29c0",
@@ -30,7 +30,7 @@
   "lock.js": "5ae58af0558a44df",
   "manifest.webmanifest": "d377aa4fd22a1da7",
   "sw.js": "d8cede4e9422747e",
-  "teacher/class/index.html": "aeebc63e15821d6e",
+  "teacher/class/index.html": "f87aca8ea335bf3d",
   "teacher/index.html": "184a67d1ae4b5e8c",
-  "teacher/race/index.html": "44d0660e19423d24"
+  "teacher/race/index.html": "e177448773d73410"
 }

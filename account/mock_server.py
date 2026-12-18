@@ -98,6 +98,25 @@ def teacher(req):
             g["s"] += len(d.get("stickers") or {})
             g["t"] = max(g["t"], t)
             u["last"] = max(u["last"], t)
+        races = [r for r in RACES.values() if r["cls"] == req.get("cls")]
+        for r in races:
+            fin = sorted((p for p in r["res"] if p[1] > 0), key=lambda p: p[1])
+            for p in r["res"]:
+                if len(p) < 7 or p[6] != s[ID]:
+                    continue
+                k = u.setdefault("klass", {"n": 0, "fin": 0, "wins": 0, "top3": 0, "cpm": 0, "err": 0, "errN": 0, "last": 0})
+                k["n"] += 1
+                k["last"] = max(k["last"], r["at"])
+                if p not in fin:
+                    continue
+                place = fin.index(p) + 1
+                k["fin"] += 1
+                k["cpm"] += p[2]
+                k["wins"] += place == 1
+                k["top3"] += place <= 3
+                if p[5] >= 0:
+                    k["err"] += p[5]
+                    k["errN"] += 1
         out.append(u)
     return {"ok": True, "students": sorted(out, key=lambda u: u["name"])}
 
@@ -114,7 +133,12 @@ def handle(req):
         name, _ = find(req.get("pin"))
         if name is None:
             return {"error": "pin"}
-        res = [[str(p[0])[:40]] + [max(0, round(float(x or 0))) for x in p[1:5]] for p in res]
+        name_of = {s[ID]: lab for s, lab in ((s, labels([o for o in STUDENTS if o[0] == name])[id(s)]) for s in STUDENTS if s[0] == name)}
+        def clean(p):
+            err = p[5] if len(p) > 5 and isinstance(p[5], (int, float)) and p[5] >= 0 else -1
+            sid = str(p[6])[:40] if len(p) > 6 and p[6] else ""
+            return [str(p[0])[:40]] + [max(0, round(float(x or 0))) for x in p[1:5]] + [round(err), sid, name_of.get(sid, "")]
+        res = [clean(p) for p in res]
         RACES[h("class:" + name)[:22] + f"-{start}"] = {"at": start, "cls": name, "track": str(r.get("track") or "")[:20],
                                                        "lang": str(r.get("lang") or "")[:5], "res": res}
         return {"ok": True}
