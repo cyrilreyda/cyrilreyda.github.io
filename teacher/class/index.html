@@ -52,6 +52,8 @@
   .races details td, .races details th{text-align:left; padding-right:28px;}
   .races details td.r, .races details th.r{text-align:right;}
   .races small, td small{color:var(--soft);}
+  .races small.real{display:block; font-size:12px; line-height:1.2;}
+  .races summary small.real{display:inline; margin-left:4px;}
   th.grp{border-left:1.5px solid var(--line);}
   td.grp{border-left:1.5px solid var(--line);}
   .races .scroll > div{min-width:680px;}
@@ -84,7 +86,7 @@
     <div class="bar"><h2>Перегони класом</h2><select id="raceCls"></select></div>
     <div class="err" id="racesErr"></div>
     <div class="scroll"><div id="raceList"></div></div>
-    <p class="note">Заїзди, які вчитель запускав на сторінці «Перегони класом». Клацніть рядок, щоб побачити місця, час, швидкість і помилки кожного. Сірим поруч з іменем — нік, під яким учень їхав.</p>
+    <p class="note">Заїзди, які вчитель запускав на сторінці «Перегони класом». Клацніть рядок, щоб побачити місця, час, швидкість і помилки кожного. Спершу нік, під яким учень їхав, під ним сірим у дужках — ім'я та перша літера прізвища.</p>
   </section>
 </main>
 <script>
@@ -129,7 +131,7 @@
   const when = t=>new Date(t).toLocaleString('uk', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
   const clock = ms=>{ const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   // Учасник заїзду з аркуша: [нік чи ім'я, мс, зн/хв, надруковано, довжина, помилки (-1 — невідомо), id, справжнє ім'я]; старі записи — лише перші п'ять
-  const who = p=>p[7] && p[7] !== p[0] ? `${esc(p[7])} <small>${esc(p[0])}</small>` : esc(p[0]);
+  const who = p=>p[7] && p[7] !== p[0] ? `${esc(p[0])}<small class="real">(${esc(p[7])})</small>` : esc(p[0]);   // нік, під ним дрібніше ім'я
   const errs = p=>p.length > 5 && p[5] >= 0 ? p[5] : '';
   function renderRaces(){
     const cls = $('raceCls').value, list = races.filter(x=>!cls || x.cls === cls);

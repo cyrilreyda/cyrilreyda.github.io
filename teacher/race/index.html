@@ -51,8 +51,10 @@
   /* П'єдестал трійки, коли заїзд завершено */
   .podium{display:flex; justify-content:center; align-items:flex-end; gap:clamp(8px, 2vw, 24px); margin:6px 0 22px;}
   .podium .step{display:flex; flex-direction:column; align-items:center; width:clamp(110px, 22vw, 230px); animation:rise .8s cubic-bezier(.2,1.4,.4,1) both;}
-  .podium .who{font-family:'Baloo 2',system-ui,sans-serif; font-weight:800; font-size:clamp(18px, 2.6vw, 34px); text-align:center; line-height:1.1; margin-bottom:6px; overflow-wrap:anywhere;}
-  .podium .medal{font-size:clamp(40px, 6vw, 76px); line-height:1; margin-bottom:8px; font-family:'Segoe UI Emoji','Apple Color Emoji',sans-serif; animation:bob 2.4s ease-in-out infinite;}
+  .podium .who{font-family:'Baloo 2',system-ui,sans-serif; font-weight:800; font-size:clamp(18px, 2.6vw, 34px); text-align:center; line-height:1.1; margin-bottom:8px; overflow-wrap:anywhere;}
+  .podium .who small, td .real{display:block; font-family:'Nunito Sans',system-ui,sans-serif; font-weight:700; font-size:.6em; color:var(--soft); margin-top:2px;}
+  td .real{font-size:.72em; font-weight:600;}
+  .podium .medal{font-size:clamp(40px, 6vw, 76px); line-height:1; margin-bottom:22px; font-family:'Segoe UI Emoji','Apple Color Emoji',sans-serif; animation:bob 2.4s ease-in-out infinite;}
   .podium .block{width:100%; border-radius:16px 16px 0 0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding-top:10px; color:#fff;
     font-family:'Baloo 2',system-ui,sans-serif; font-weight:800; font-size:clamp(30px, 5vw, 64px); line-height:1;}
   .podium .block small{font-family:'Nunito Sans',system-ui,sans-serif; font-weight:700; font-size:clamp(13px, 1.5vw, 20px); opacity:.9; margin-top:6px;}
@@ -109,6 +111,7 @@
   let db = null, base = null, race = null, field = {}, tick = 0;
   // Учасники поточного заїзду: учень, що вийшов із «Клас» чи втратив зв'язок, зникає з бази, але не з таблиці
   let classPin = '', kept = {}, keptRound = 0;
+  let realNames = {};   // id учня → «Ім'я П.» зі списку класу: на проєкторі нік, а під ним дрібніше ім'я
   let pendingSave = null, lastSaved = '', saving = false, saveTimer = 0, saveTries = 0;
 
   const ICON = window.Klass ? window.Klass.icon : '';
@@ -124,6 +127,8 @@
     if(!db){ $('pinErr').textContent = 'Немає зв\'язку з базою перегонів.'; return; }
     $('pinErr').textContent = '';
     classPin = $('pin').value;
+    realNames = {};
+    (r.students || []).forEach(s=>{ if(s.id) realNames[s.id] = s.name; });
     base = db.ref('duel/' + r.cls);
     base.child('race').on('value', s=>{ race = s.val(); if(race && race.game !== GAME) race = null; keep(); render(); });
     base.child('cp').on('value', s=>{ field = s.val() || {}; keep(); render(); });
@@ -190,6 +195,9 @@
   const unsaved = ()=>pendingSave || inFlight;
   addEventListener('beforeunload', e=>{ if(unsaved()){ e.preventDefault(); e.returnValue = ''; } });
   addEventListener('pagehide', ()=>{ const d = unsaved(); if(d) Account.beacon({ a:'raceLog', pin:classPin, race:d }); });
+  // Справжнє ім'я — лише коли учень їде під ніком (інакше воно й так у підписі)
+  const realOf = p=>{ const n = realNames[p.id]; return n && n !== p.label ? n : ''; };
+  const who = p=>esc(p.label) + (realOf(p) ? `<span class="real">(${esc(realOf(p))})</span>` : '');
   const fmt = ms=>{ const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   function render(){
@@ -218,14 +226,14 @@
     const finished = ranked.filter(p=>p.fin), quit = done ? ranked.filter(p=>!p.fin) : [];
     const table = finished.length ? `<table><tr><th>Місце</th><th>Гравець</th><th>Час</th><th>Знаків/хв</th></tr>${finished.map((p, i)=>{
         const ms = p.fin - race.start;
-        return `<tr class="${i < 3 ? 'top' : ''}"><td class="n">${i + 1}</td><td>${esc(p.label)}</td><td>${fmt(ms)}</td><td>${Math.round((p.pos || 0) / Math.max(1, ms) * 60000)}</td></tr>`;
-      }).join('')}${quit.map(p=>`<tr class="muted"><td class="n">—</td><td>${esc(p.label)}</td><td colspan="2">без фінішу</td></tr>`).join('')}</table>` : '';
+        return `<tr class="${i < 3 ? 'top' : ''}"><td class="n">${i + 1}</td><td>${who(p)}</td><td>${fmt(ms)}</td><td>${Math.round((p.pos || 0) / Math.max(1, ms) * 60000)}</td></tr>`;
+      }).join('')}${quit.map(p=>`<tr class="muted"><td class="n">—</td><td>${who(p)}</td><td colspan="2">без фінішу</td></tr>`).join('')}</table>` : '';
     const track = done ? '' : `<div class="track">${ranked.map((p, i)=>`<div class="lane${p.fin ? ' done' : ''}"><span class="name">${esc(p.label)}</span>
         <span class="road"><i style="width:${Math.min(100, (p.pos || 0) / total * 100)}%"></i></span><span class="place">${p.fin ? '🏁 ' + (i + 1) : p.gone ? '—' : i + 1}</span></div>`).join('')}</div>`;
     // П'єдестал — коли заїзд завершено; сторінка перемальовується щопів секунди, тож HTML міняємо лише коли він інший (інакше анімація почнеться знову)
     const medals = ['🥇', '🥈', '🥉'];
     const podium = done && finished.length ? `<div class="podium">${finished.slice(0, 3).map((p, i)=>`<div class="step p${i + 1}"><div class="medal">${medals[i]}</div>
-        <div class="who">${esc(p.label)}</div><div class="block">${i + 1}<small>${fmt(p.fin - race.start)}</small></div></div>`).join('')}</div>` : '';
+        <div class="who">${esc(p.label)}${realOf(p) ? `<small>(${esc(realOf(p))})</small>` : ''}</div><div class="block">${i + 1}<small>${fmt(p.fin - race.start)}</small></div></div>`).join('')}</div>` : '';
     const html = podium + track + (table ? `<div style="margin-top:${track ? 18 : 0}px">${table}</div>` : '');
     if(html !== shownBody){ body.innerHTML = html; shownBody = html; }
   }
