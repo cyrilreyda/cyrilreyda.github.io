@@ -378,7 +378,7 @@ function teacherOverview(req){
     const t = p[P.TIME] instanceof Date ? p[P.TIME].getTime() : 0;
     if(p[P.GAME] === 'shared'){
       u.pace = Math.round((d.pace && d.pace.all) || 0);
-      u.acc = Math.round((d.accuracy && d.accuracy.all) || 0);   // точність, %: «Клавіатурні перегони» з 2026-12-18
+      u.acc = Math.round((d.accuracy && d.accuracy.all) || 0);   // точність, %: три клавіатурні перегони з 2026-12-18
       u.played = Object.keys(d.played || {});
       return;
     }

@@ -1,7 +1,7 @@
 {
-  "README.md": "1f05ec12842e7d5a",
+  "README.md": "627e70518e806d6b",
   "account.js": "e6ff8927b43da9c7",
-  "account/Code.gs": "f1ae172fa174e527",
+  "account/Code.gs": "721ddabec15c5546",
   "account/__pycache__/mock_server.cpython-314.pyc": "3cc2a2c88a4b73fb",
   "account/mock_server.py": "03174607f37ed124",
   "classrace.js": "1f6cd7cf9661ecf8",
@@ -30,7 +30,7 @@
   "lock.js": "5ae58af0558a44df",
   "manifest.webmanifest": "d377aa4fd22a1da7",
   "sw.js": "d8cede4e9422747e",
-  "teacher/class/index.html": "fb35165d51e95399",
+  "teacher/class/index.html": "ec910a4817d69fa8",
   "teacher/index.html": "184a67d1ae4b5e8c",
   "teacher/race/index.html": "400991f888955386"
 }
