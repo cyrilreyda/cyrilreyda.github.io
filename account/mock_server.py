@@ -27,6 +27,7 @@ STUDENTS = [  # клас, прізвище, ім'я, нік, малюнки, п�
 ]
 STUDENTS = [r + ["", "", 0, uuid.uuid4().hex[:8], 0] for r in STUDENTS]
 PROGRESS = {}  # (id, гра) -> {"v": int, "data": obj}
+RACES = {}     # id заїзду -> {"at", "cls", "track", "lang", "res"} — аркуш «Заїзди»
 NICK, PICS, FAILS, ID, GEN = 3, 4, 5, 6, 7
 
 
@@ -76,6 +77,8 @@ def teacher(req):
         return {"error": "pin"}
     if a == "teacherClasses":
         return {"ok": True, "classes": [{"name": n, "count": sum(1 for s in STUDENTS if s[0] == n)} for n in CLASSES.values()]}
+    if a == "teacherRaces":
+        return {"ok": True, "races": sorted(RACES.values(), key=lambda r: -r["at"])[:500]}
     students = [s for s in STUDENTS if s[0] == req.get("cls")]
     lab = labels(students)
     out = []
@@ -101,8 +104,20 @@ def teacher(req):
 
 def handle(req):
     a = req.get("a")
-    if a in ("teacherClasses", "teacherOverview"):
+    if a in ("teacherClasses", "teacherOverview", "teacherRaces"):
         return teacher(req)
+    if a == "raceLog":
+        r = req.get("race") or {}
+        res, start = r.get("res"), int(r.get("start") or 0)
+        if start <= 0 or not isinstance(res, list) or not res or len(res) > 60 or not all(isinstance(p, list) and len(p) >= 5 for p in res):
+            return {"error": "bad-request"}
+        name, _ = find(req.get("pin"))
+        if name is None:
+            return {"error": "pin"}
+        res = [[str(p[0])[:40]] + [max(0, round(float(x or 0))) for x in p[1:5]] for p in res]
+        RACES[h("class:" + name)[:22] + f"-{start}"] = {"at": start, "cls": name, "track": str(r.get("track") or "")[:20],
+                                                       "lang": str(r.get("lang") or "")[:5], "res": res}
+        return {"ok": True}
     if a in ("classList", "setup", "login"):
         name, students = find(req.get("pin"))
         if name is None:

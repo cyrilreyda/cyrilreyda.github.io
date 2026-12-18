@@ -34,6 +34,7 @@
 
   // Стан заїзду від учителя й список учасників
   let played = 0;   // номер заїзду, який учень уже проїхав: після фінішу той самий заїзд не починається вдруге
+  let finRound = 0; // заїзд, у якому учень фінішував: його запис лишається в базі, навіть коли він вийде, щоб не зникнути з таблиць
   const canBegin = ()=>race && race.state === 'race' && !cur && race.round !== played && field[me.id] && inRound(field[me.id], race);
   function onRace(s){
     race = s.val();
@@ -41,7 +42,10 @@
     // Учитель зупинив заїзд або відкрив новий — поточний закінчено (гра вирішує, що показати)
     if(cur && (!race || race.state === 'stop' || race.round !== cur.round)){ const d = cur; cur = null; d.onStop?.(); }
     // Заїзд відкрито — стаємо в нього (і після свого попереднього заїзду, і якщо прийшли, поки йшов інший)
-    if(race && race.state === 'lobby' && !cur && myRef) myRef.update({ round:race.round, pos:0 }).then(()=>myRef?.child('fin').remove());
+    if(race && race.state === 'lobby' && !cur && myRef){
+      myRef.onDisconnect().remove();   // після фінішу минулого заїзду це скасовано (finish)
+      myRef.update({ round:race.round, pos:0 }).then(()=>myRef?.child('fin').remove());
+    }
     if(canBegin()) begin();
     render();
   }
@@ -159,6 +163,8 @@
       if(!cur || !myRef) return;
       clearTimeout(sendTimer);
       myRef.update({ pos:pendingPos, fin:firebase.database.ServerValue.TIMESTAMP });
+      myRef.onDisconnect().cancel();   // закрив гру після фінішу — результат лишається на проєкторі й у суперників
+      finRound = cur.round;
     },
     // Після заїзду — знову чекати наступного (вікно очікування); учасником лишаємось
     next(o){
@@ -172,7 +178,7 @@
       cur = null;
       base?.child('race').off('value', onRace);
       base?.child('cp').off('value', onField);
-      myRef?.remove();
+      if(!(race && finRound === race.round)) myRef?.remove();   // фінішний результат поточного заїзду не прибираємо
       myRef?.onDisconnect().cancel();
       myRef = null; base = null; race = null; field = {};
       closeBox();

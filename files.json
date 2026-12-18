@@ -1,9 +1,10 @@
 {
-  "README.md": "d6f730df4e35ecfe",
+  "README.md": "5d2d1e0ccbed6527",
   "account.js": "461fa86ae82ccde3",
-  "account/Code.gs": "629aa05fa3ec0cb0",
-  "account/mock_server.py": "f494029f3cd1a8c9",
-  "classrace.js": "45f898b0d57903a0",
+  "account/Code.gs": "4c2bf80e83e0420a",
+  "account/__pycache__/mock_server.cpython-314.pyc": "3cc2a2c88a4b73fb",
+  "account/mock_server.py": "13434f0c7eac82e7",
+  "classrace.js": "271f672ae52004dd",
   "duel.js": "ac82b3491cfc4d83",
   "duel/database.rules.json": "3356983429c8de6f",
   "fonts/OFL-Baloo2.txt": "72adb492d4f0ede2",
@@ -29,7 +30,7 @@
   "lock.js": "5ae58af0558a44df",
   "manifest.webmanifest": "d377aa4fd22a1da7",
   "sw.js": "d8cede4e9422747e",
-  "teacher/class/index.html": "bd821659d0320601",
+  "teacher/class/index.html": "aeebc63e15821d6e",
   "teacher/index.html": "184a67d1ae4b5e8c",
-  "teacher/race/index.html": "8e4e8b031812bdd1"
+  "teacher/race/index.html": "44d0660e19423d24"
 }

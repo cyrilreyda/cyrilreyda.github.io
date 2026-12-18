@@ -10,13 +10,15 @@
 const SHEET_CLASSES = 'Класи';     // A: клас (лише для вчителя), B: PIN класу
 const SHEET_STUDENTS = 'Учні';     // A: клас, B: прізвище (можна лише першу літеру), C: ім'я, D: нік, E: малюнки, F: помилки, G: id, H: покоління
 const SHEET_PROGRESS = 'Прогрес';  // A: id, B: гра, C: версія, D: дані, E: оновлено
+const SHEET_RACES = 'Заїзди';      // перегони класом: A: id, B: старт, C: клас, D: траса, E: мова, F: учасників, G: фінішували, H: переможець, I: результати
+const MAX_RACE_PLAYERS = 60;
 const MAX_TRIES = 5;               // стільки помилок з малюнками — і вхід закрито, доки вчитель не скине
 const MAX_DOC = 45000;             // у клітинці таблиці не більше 50 000 знаків
 const PIN_FAILS_PER_10_MIN = 100;  // стільки хибних PIN за 10 хвилин на всіх — далі PIN не перевіряються до кінця 10 хвилин
 const ANIMALS = 9, FOODS = 9;
 
 // Версія коду: відкрийте адресу вебзастосунку в браузері — вона показується там. Змінювати разом з кодом
-const VERSION = '2026-11-17';
+const VERSION = '2026-12-18';
 
 const S = { CLASS:0, LAST:1, FIRST:2, NICK:3, PICS:4, FAILS:5, ID:6, GEN:7 };
 const P = { ID:0, GAME:1, VER:2, DATA:3, TIME:4 };
@@ -29,7 +31,7 @@ function doPost(e){
   let req;
   try{ req = JSON.parse(e.postData.contents); }catch(err){ return json({ error:'bad-request' }); }
   try{
-    const fn = { classList, setup, login, sync, reset, teacherClasses, teacherOverview }[req.a];
+    const fn = { classList, setup, login, sync, reset, teacherClasses, teacherOverview, raceLog, teacherRaces }[req.a];
     return json(fn ? fn(req) : { error:'bad-request' });
   }catch(err){
     console.error(err);
@@ -50,6 +52,7 @@ function sheet(name, header){
 const classesSheet = ()=>sheet(SHEET_CLASSES, ['Клас', 'PIN']);
 const studentsSheet = ()=>sheet(SHEET_STUDENTS, ['Клас', 'Прізвище', "Ім'я", 'Нік', 'Малюнки', 'Помилки', 'id', 'Покоління']);
 const progressSheet = ()=>sheet(SHEET_PROGRESS, ['id', 'Гра', 'Версія', 'Дані', 'Оновлено']);
+const racesSheet = ()=>sheet(SHEET_RACES, ['id', 'Старт', 'Клас', 'Траса', 'Мова', 'Учасників', 'Фінішували', 'Переможець', 'Результати']);
 
 // Щонайменше 8 стовпців: поки «Нік», «Малюнки» тощо ще порожні, таблиця їх не рахує, а скрипт має бачити їх порожніми
 function rows(sh){
@@ -391,7 +394,50 @@ function teacherOverview(req){
   return { ok:true, students:list };
 }
 
+/* ---------- Перегони класом: історія заїздів ---------- */
+// Сторінка /teacher/race/ після кожного фінішу надсилає підсумок заїзду з PIN класу; той самий заїзд (клас + час старту)
+// перезаписується, тож у рядку завжди останній стан. res — [[ім'я, мс до фінішу або 0, зн/хв, надруковано, довжина тексту]]
+const cleanText = (v, n)=>String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, '').slice(0, n);
+const plainCell = s=>/^[=+\-@]/.test(s) ? "'" + s : s;   // текст від браузера не має стати формулою таблиці
+function raceLog(req){
+  const r = req.race || {};
+  const start = Math.round(+r.start);
+  if(!(start > 0) || !Array.isArray(r.res) || !r.res.length || r.res.length > MAX_RACE_PLAYERS) return { error:'bad-request' };
+  const res = r.res.map(p=>Array.isArray(p) ? [cleanText(p[0], 40), Math.max(0, Math.round(+p[1] || 0)), Math.max(0, Math.round(+p[2] || 0)),
+    Math.max(0, Math.round(+p[3] || 0)), Math.max(0, Math.round(+p[4] || 0))] : null);
+  if(res.some(p=>!p)) return { error:'bad-request' };
+  const c = findClass(req.pin);
+  if(c.error) return c;
+  const id = classKey(c.name) + '-' + start;
+  const fin = res.filter(p=>p[1] > 0).sort((a, b)=>a[1] - b[1]);
+  const row = [id, new Date(start), c.name, plainCell(cleanText(r.track, 20)), plainCell(cleanText(r.lang, 5)), res.length, fin.length, fin.length ? plainCell(fin[0][0]) : '',
+    JSON.stringify(res).slice(0, MAX_DOC)];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try{
+    const sh = racesSheet();
+    const all = rows(sh);
+    const i = all.findIndex(x=>String(x[0]) === id);
+    if(i >= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+    else sh.appendRow(row);
+    return { ok:true };
+  }finally{ lock.releaseLock(); }
+}
+
+// Усі заїзди всіх класів для огляду вчителя, найновіші першими (не більше 500)
+function teacherRaces(req){
+  const err = teacherCheck(req.tpin);
+  if(err) return err;
+  const races = rows(racesSheet()).filter(r=>r[0]).map(r=>{
+    let res = [];
+    try{ res = JSON.parse(r[8]); }catch(e){}
+    return { at:r[1] instanceof Date ? r[1].getTime() : 0, cls:String(r[2]), track:String(r[3]), lang:String(r[4]), res };
+  });
+  races.sort((a, b)=>b.at - a.at);
+  return { ok:true, races:races.slice(0, 500) };
+}
+
 // Запустити один раз із редактора: створює аркуші з заголовками й секрет
 function init(){
-  classesSheet(); studentsSheet(); progressSheet(); secret();
+  classesSheet(); studentsSheet(); progressSheet(); racesSheet(); secret();
 }

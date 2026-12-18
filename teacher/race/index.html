@@ -81,6 +81,7 @@
   <section class="card" id="view" hidden>
     <div class="state" id="state"></div>
     <div id="body"></div>
+    <p class="muted" id="saveNote"></p>
   </section>
 </main>
 <script>
@@ -90,6 +91,9 @@
   const $ = id=>document.getElementById(id);
   const esc = s=>String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let db = null, base = null, race = null, field = {}, tick = 0;
+  // Учасники поточного заїзду: учень, що вийшов із «Клас» чи втратив зв'язок, зникає з бази, але не з таблиці
+  let classPin = '', kept = {}, keptRound = 0;
+  let pendingSave = null, lastSaved = '', saving = false, saveTimer = 0, saveTries = 0;
 
   const ICON = window.Klass ? window.Klass.icon : '';
   document.querySelectorAll('.ico').forEach(e=>e.innerHTML = ICON);
@@ -103,9 +107,10 @@
     db = await Duel.db();
     if(!db){ $('pinErr').textContent = 'Немає зв\'язку з базою перегонів.'; return; }
     $('pinErr').textContent = '';
+    classPin = $('pin').value;
     base = db.ref('duel/' + r.cls);
-    base.child('race').on('value', s=>{ race = s.val(); if(race && race.game !== GAME) race = null; render(); });
-    base.child('cp').on('value', s=>{ field = s.val() || {}; render(); });
+    base.child('race').on('value', s=>{ race = s.val(); if(race && race.game !== GAME) race = null; keep(); render(); });
+    base.child('cp').on('value', s=>{ field = s.val() || {}; keep(); render(); });
     $('login').hidden = true; $('ctl').hidden = false; $('view').hidden = false;
     clearInterval(tick); tick = setInterval(render, 500);   // таймер заїзду
   });
@@ -117,7 +122,49 @@
     seed:Math.floor(Math.random() * 2 ** 31), start:Duel.serverNow() + LEAD_MS }));
   $('stopBtn').addEventListener('click', ()=>write({ state:'stop', round:race?.round || 0, game:GAME }));
 
-  const players = ()=>race ? Object.entries(field).filter(([, p])=>p.round === race.round).map(([id, p])=>({ id, ...p })) : [];
+  const players = ()=>{
+    if(!race) return [];
+    const here = Object.entries(field).filter(([, p])=>p.round === race.round).map(([id, p])=>({ id, ...p }));
+    if(race.state !== 'race' || keptRound !== race.round) return here;
+    const ids = new Set(here.map(p=>p.id));
+    return here.concat(Object.entries(kept).filter(([id])=>!ids.has(id)).map(([id, p])=>({ id, ...p, gone:true })));
+  };
+  function keep(){
+    if(!race || race.state !== 'race') return;
+    if(keptRound !== race.round){ kept = {}; keptRound = race.round; }
+    Object.entries(field).forEach(([id, p])=>{ if(p.round === race.round) kept[id] = { ...kept[id], ...p }; });
+    scheduleSave();
+  }
+
+  // Підсумок заїзду — в аркуш «Заїзди» таблиці акаунтів (огляд класу /teacher/class/). Після кожного фінішу, не частіше
+  // ніж раз на 3 с; той самий заїзд (клас + час старту) сервер перезаписує
+  function scheduleSave(){
+    const list = players();
+    if(!race.start || !list.some(p=>p.fin)) return;
+    const data = { start:race.start, track:race.track, lang:race.lang, res:list.map(p=>{
+      const ms = p.fin ? p.fin - race.start : 0;
+      return [String(p.label || ''), ms, ms ? Math.round((p.pos || 0) / ms * 60000) : 0, p.pos || 0, p.len || 0];
+    }) };
+    if(JSON.stringify(data) === lastSaved) return;
+    pendingSave = data;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 3000);
+  }
+  async function flushSave(){
+    if(saving || !pendingSave) return;
+    const data = pendingSave;
+    pendingSave = null;
+    saving = true;
+    let r;
+    try{ r = await Account.api({ a:'raceLog', pin:classPin, race:data }); }catch(e){ r = { error:'net' }; }
+    saving = false;
+    if(r.ok){ lastSaved = JSON.stringify(data); saveTries = 0; $('saveNote').textContent = 'Результати збережено в огляді класу.'; }
+    else{
+      $('saveNote').textContent = 'Не вдалося зберегти результати в огляді класу' + (r.error === 'bad-request' ? '.' : ', пробую ще раз…');
+      if(!pendingSave && r.error !== 'bad-request' && ++saveTries <= 5){ pendingSave = data; saveTimer = setTimeout(flushSave, 15000); return; }
+    }
+    if(pendingSave) flushSave();
+  }
   const fmt = ms=>{ const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   function render(){
@@ -132,6 +179,7 @@
     }
     if(race.state === 'lobby'){
       $('state').textContent = 'Чекаємо учнів';
+      if(!pendingSave && !saving) $('saveNote').textContent = '';
       body.innerHTML = `<div class="count">${list.length}</div><p class="muted">${list.length ? 'готові до старту' : `Учні натискають «${ICON} Клас» у грі`}</p>
         <div class="names">${list.sort((a, b)=>String(a.label).localeCompare(String(b.label), 'uk')).map(p=>`<span>${esc(p.label)}</span>`).join('')}</div>`;
       return;
@@ -140,15 +188,15 @@
     const total = Math.max(1, ...list.map(p=>p.len || 0), ...list.map(p=>p.pos || 0));   // len — довжина тексту від гри учня
     const ranked = list.slice().sort((a, b)=>(a.fin && b.fin) ? a.fin - b.fin : a.fin ? -1 : b.fin ? 1 : (b.pos || 0) - (a.pos || 0));
     const left = race.start - Duel.serverNow();
-    const done = ranked.length && ranked.every(p=>p.fin);
-    $('state').textContent = left > 0 ? `Старт через ${Math.ceil(left / 1000)}…` : done ? 'Усі на фініші!' : `Їдемо · ${fmt(-left)} · на фініші ${ranked.filter(p=>p.fin).length} з ${ranked.length}`;
-    const finished = ranked.filter(p=>p.fin);
+    const done = ranked.length && ranked.every(p=>p.fin || p.gone);   // gone — учня вже немає в заїзді, а фінішу не було
+    $('state').textContent = left > 0 ? `Старт через ${Math.ceil(left / 1000)}…` : done ? (ranked.every(p=>p.fin) ? 'Усі на фініші!' : 'Заїзд завершено') : `Їдемо · ${fmt(-left)} · на фініші ${ranked.filter(p=>p.fin).length} з ${ranked.length}`;
+    const finished = ranked.filter(p=>p.fin), quit = done ? ranked.filter(p=>!p.fin) : [];
     const table = finished.length ? `<table><tr><th>Місце</th><th>Гравець</th><th>Час</th><th>Знаків/хв</th></tr>${finished.map((p, i)=>{
         const ms = p.fin - race.start;
         return `<tr class="${i < 3 ? 'top' : ''}"><td class="n">${i + 1}</td><td>${esc(p.label)}</td><td>${fmt(ms)}</td><td>${Math.round((p.pos || 0) / Math.max(1, ms) * 60000)}</td></tr>`;
-      }).join('')}</table>` : '';
+      }).join('')}${quit.map(p=>`<tr class="muted"><td class="n">—</td><td>${esc(p.label)}</td><td colspan="2">без фінішу</td></tr>`).join('')}</table>` : '';
     const track = done ? '' : `<div class="track">${ranked.map((p, i)=>`<div class="lane${p.fin ? ' done' : ''}"><span class="name">${esc(p.label)}</span>
-        <span class="road"><i style="width:${Math.min(100, (p.pos || 0) / total * 100)}%"></i></span><span class="place">${p.fin ? '🏁 ' + (i + 1) : i + 1}</span></div>`).join('')}</div>`;
+        <span class="road"><i style="width:${Math.min(100, (p.pos || 0) / total * 100)}%"></i></span><span class="place">${p.fin ? '🏁 ' + (i + 1) : p.gone ? '—' : i + 1}</span></div>`).join('')}</div>`;
     body.innerHTML = track + (table ? `<div style="margin-top:${track ? 18 : 0}px">${table}</div>` : '');
   }
 })();
