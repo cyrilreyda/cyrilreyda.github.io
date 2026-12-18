@@ -78,7 +78,7 @@
   <section class="card" id="view" hidden>
     <div class="stat" id="stat"></div>
     <div class="scroll"><table id="table"></table></div>
-    <p class="note">У клітинці гри — скільки раундів зіграно; наведіть мишу, щоб побачити бали, наліпки й дату. Зн/хв — звична швидкість друку з перегонів, «± сер.» — на скільки відсотків вона вища чи нижча за середню в класі.
+    <p class="note">У клітинці гри — скільки раундів зіграно; наведіть мишу, щоб побачити бали, наліпки й дату. Зн/хв — звична швидкість друку з перегонів, «± сер.» — на скільки відсотків вона вища чи нижча за середню в класі, «Точність» — скільки відсотків натискань без помилки (з «Клавіатурних перегонів»).
       Сірим — ті, хто не грав понад тиждень, блідим — ще жодного разу не входили.</p>
   </section>
 
@@ -175,7 +175,7 @@
     };
     $('stat').innerHTML = `<span><b>${list.length}</b>учнів</span><span><b>${joined}</b>увійшли в акаунт</span><span><b>${active}</b>грали цього тижня</span>` +
       (paces.length ? `<span><b>${Math.round(avg)}</b>зн/хв у середньому в класі</span>` : '');
-    $('table').innerHTML = `<tr><th class="n">Учень</th><th>Востаннє</th><th>Зн/хв</th><th title="Відхилення від середньої швидкості класу">± сер.</th>${games.map(([, ico, name])=>`<th title="${esc(name)}"><span class="gi">${ico}</span></th>`).join('')}<th>Ігор</th>
+    $('table').innerHTML = `<tr><th class="n">Учень</th><th>Востаннє</th><th>Зн/хв</th><th title="Відхилення від середньої швидкості класу">± сер.</th><th title="Звична точність друку в перегонах: скільки відсотків натискань без помилки">Точність</th>${games.map(([, ico, name])=>`<th title="${esc(name)}"><span class="gi">${ico}</span></th>`).join('')}<th>Ігор</th>
       <th class="grp" title="Перегони класом: скільки заїздів проїхав учень"><span class="gi">🏁</span>Заїздів</th><th title="Перше місце">🥇</th><th title="Місця з 1-го по 3-тє">Трійка</th>
       <th title="Середня швидкість у перегонах класом (лише фініші)">Зн/хв</th><th title="Середня кількість помилок за заїзд (лише фініші)">Помилок</th></tr>` +
       list.map(u=>{
@@ -186,7 +186,7 @@
         }).join('');
         const n = games.filter(([id])=>u.games[id]?.r || u.played.includes(id)).length;
         return `<tr class="${cls}"><td class="n">${esc(u.name)}${u.nick ? ` <small>${esc(u.nick)}</small>` : ''}</td>
-          <td>${u.joined ? day(u.last) || '—' : 'ще ні'}</td><td>${u.pace || ''}</td>${diff(u.pace)}${cells}<td>${n}</td>${klass(u.klass)}</tr>`;
+          <td>${u.joined ? day(u.last) || '—' : 'ще ні'}</td><td>${u.pace || ''}</td>${diff(u.pace)}<td>${u.acc ? u.acc + '%' : ''}</td>${cells}<td>${n}</td>${klass(u.klass)}</tr>`;
       }).join('');
     $('view').hidden = false;
   }

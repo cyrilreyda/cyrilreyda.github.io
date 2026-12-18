@@ -83,13 +83,14 @@ def teacher(req):
     lab = labels(students)
     out = []
     for s in students:
-        u = {"name": lab[id(s)], "nick": s[NICK], "joined": bool(s[PICS]), "games": {}, "pace": 0, "played": [], "last": 0}
+        u = {"name": lab[id(s)], "nick": s[NICK], "joined": bool(s[PICS]), "games": {}, "pace": 0, "acc": 0, "played": [], "last": 0}
         for (i, game), doc in PROGRESS.items():
             if i != s[ID]:
                 continue
             d, t = doc.get("data") or {}, doc.get("t", 0)
             if game == "shared":
                 u["pace"] = round((d.get("pace") or {}).get("all", 0))
+                u["acc"] = round((d.get("accuracy") or {}).get("all", 0))
                 u["played"] = list((d.get("played") or {}).keys())
                 continue
             g = u["games"].setdefault(game.replace("-boost", "").rsplit("-v", 1)[0], {"r": 0, "p": 0, "s": 0, "t": 0})

@@ -18,7 +18,7 @@ const PIN_FAILS_PER_10_MIN = 100;  // стільки хибних PIN за 10 х
 const ANIMALS = 9, FOODS = 9;
 
 // Версія коду: відкрийте адресу вебзастосунку в браузері — вона показується там. Змінювати разом з кодом
-const VERSION = '2026-12-18b';
+const VERSION = '2026-12-18c';
 
 const S = { CLASS:0, LAST:1, FIRST:2, NICK:3, PICS:4, FAILS:5, ID:6, GEN:7 };
 const P = { ID:0, GAME:1, VER:2, DATA:3, TIME:4 };
@@ -366,7 +366,7 @@ function teacherOverview(req){
   const lab = labels(students);
   const list = students.map(s=>{
     const u = userOf(s, lab.get(s));
-    return { name:u.name, nick:u.nick, id:u.id, joined:!!String(s.r[S.PICS]).trim(), games:{}, pace:0, played:[], last:0 };
+    return { name:u.name, nick:u.nick, id:u.id, joined:!!String(s.r[S.PICS]).trim(), games:{}, pace:0, acc:0, played:[], last:0 };
   });
   const byId = {};
   list.forEach(u=>{ if(u.id) byId[u.id] = u; });
@@ -378,6 +378,7 @@ function teacherOverview(req){
     const t = p[P.TIME] instanceof Date ? p[P.TIME].getTime() : 0;
     if(p[P.GAME] === 'shared'){
       u.pace = Math.round((d.pace && d.pace.all) || 0);
+      u.acc = Math.round((d.accuracy && d.accuracy.all) || 0);   // точність, %: «Клавіатурні перегони» з 2026-12-18
       u.played = Object.keys(d.played || {});
       return;
     }
